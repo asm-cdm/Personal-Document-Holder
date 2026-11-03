@@ -1659,6 +1659,7 @@ function openFileViewer(index) {
     innerHtml = `<div id="textOpenBox" style="padding:30px 20px; text-align:center;">
         <p style="margin:0 0 16px; color:var(--muted); font-size:0.9rem;">Tap below to open this text file in your phone's own viewer.</p>
         <button type="button" class="btn btn-primary" onclick="openTextInNewTab(${index})">Open Text File</button>
+        ${txtIsEditable(file) ? `<button type="button" class="btn btn-outline" style="margin-left:8px;" onclick="txtEditOpen(${index})">✏️ Edit Text</button>` : ''}
       </div>`;
     zoomable = false;
   } else {
@@ -1762,6 +1763,69 @@ function audioPlayerHtml(file) {
       <p style="margin:8px 0 14px; font-size:0.9rem; word-break:break-all;">${escapeHtml(file.name)}</p>
       <audio controls preload="metadata" style="width:100%;" src="${src}"></audio>
     </div>`;
+}
+
+/* ---- TXT Edit module (isolated) ----
+   Edits a stored .txt attachment inside the app. Text is decoded/encoded
+   as UTF-8 (Tamil safe). Save replaces the file data in the current record. */
+function txtIsEditable(file) {
+  if (!file) return false;
+  return /\.txt$/i.test(file.name || "") || file.type === "text/plain";
+}
+function txtDecode(dataUrl) {
+  const i = (dataUrl || "").indexOf(",");
+  const header = dataUrl.slice(0, i), body = dataUrl.slice(i + 1);
+  if (/;base64/i.test(header)) {
+    const bin = atob(body), bytes = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+  return decodeURIComponent(body);
+}
+function txtEncode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let k = 0; k < bytes.length; k += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
+  return "data:text/plain;base64," + btoa(bin);
+}
+function txtEditOpen(index) {
+  if (!currentRecord || !currentRecord.files[index]) return;
+  const file = currentRecord.files[index];
+  let text = "";
+  try { text = txtDecode(file.data); } catch (e) { showToast("Could not read this text file."); return; }
+  document.getElementById("viewerTitle").textContent = "Edit: " + file.name;
+  document.getElementById("viewerContent").innerHTML = `
+    <div style="padding:12px 14px;">
+      <textarea id="txtEditArea" rows="14" style="width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:8px;font-size:.95rem;font-family:inherit;box-sizing:border-box;"></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="txtEditSave(${index})">Save</button>
+        <button type="button" class="btn btn-outline" style="flex:1;" onclick="openFileViewer(${index})">Cancel</button>
+      </div>
+    </div>`;
+  document.getElementById("txtEditArea").value = text;
+}
+async function txtEditSave(index) {
+  if (!currentRecord || !currentRecord.files[index]) return;
+  const area = document.getElementById("txtEditArea");
+  if (!area) return;
+  const file = currentRecord.files[index];
+  const oldData = file.data, oldType = file.type;
+  file.data = txtEncode(area.value);
+  file.type = "text/plain";
+  const total = currentRecord.files.reduce((sum, f) => sum + storedFileBytes(f), 0);
+  if (total > 60 * 1048576) {
+    file.data = oldData; file.type = oldType;
+    showToast("Record would exceed 60 MB. Not saved.");
+    return;
+  }
+  try {
+    await dbPut(currentRecord);
+    showToast("Text file saved.");
+    openFileViewer(index);
+  } catch (err) {
+    file.data = oldData; file.type = oldType;
+    showToast("Could not save. Please try again.");
+  }
 }
 
 /* ---- Text file "Open in new tab" module (isolated) ---- */
