@@ -527,7 +527,7 @@
       </div>
       <div class="ast-bar">
         <button type="button" class="btn btn-primary" onclick="astOpenForm()">+ Add Asset</button>
-        <button type="button" class="btn btn-outline" onclick="astLock()">🔒 Lock</button>
+        <button type="button" class="btn btn-outline" id="astLockBtn" onclick="astLock()">🔒 Lock</button>
       </div>
       <div class="ast-bar">
         <input type="text" id="astSearch" placeholder="Type to filter assets..." oninput="astRenderList()">
@@ -1659,7 +1659,6 @@ function openFileViewer(index) {
     innerHtml = `<div id="textOpenBox" style="padding:30px 20px; text-align:center;">
         <p style="margin:0 0 16px; color:var(--muted); font-size:0.9rem;">Tap below to open this text file in your phone's own viewer.</p>
         <button type="button" class="btn btn-primary" onclick="openTextInNewTab(${index})">Open Text File</button>
-        ${txtIsEditable(file) ? `<button type="button" class="btn btn-outline" style="margin-left:8px;" onclick="txtEditOpen(${index})">✏️ Edit Text</button>` : ''}
       </div>`;
     zoomable = false;
   } else {
@@ -1763,69 +1762,6 @@ function audioPlayerHtml(file) {
       <p style="margin:8px 0 14px; font-size:0.9rem; word-break:break-all;">${escapeHtml(file.name)}</p>
       <audio controls preload="metadata" style="width:100%;" src="${src}"></audio>
     </div>`;
-}
-
-/* ---- TXT Edit module (isolated) ----
-   Edits a stored .txt attachment inside the app. Text is decoded/encoded
-   as UTF-8 (Tamil safe). Save replaces the file data in the current record. */
-function txtIsEditable(file) {
-  if (!file) return false;
-  return /\.txt$/i.test(file.name || "") || file.type === "text/plain";
-}
-function txtDecode(dataUrl) {
-  const i = (dataUrl || "").indexOf(",");
-  const header = dataUrl.slice(0, i), body = dataUrl.slice(i + 1);
-  if (/;base64/i.test(header)) {
-    const bin = atob(body), bytes = new Uint8Array(bin.length);
-    for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-    return new TextDecoder("utf-8").decode(bytes);
-  }
-  return decodeURIComponent(body);
-}
-function txtEncode(text) {
-  const bytes = new TextEncoder().encode(text);
-  let bin = "";
-  for (let k = 0; k < bytes.length; k += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
-  return "data:text/plain;base64," + btoa(bin);
-}
-function txtEditOpen(index) {
-  if (!currentRecord || !currentRecord.files[index]) return;
-  const file = currentRecord.files[index];
-  let text = "";
-  try { text = txtDecode(file.data); } catch (e) { showToast("Could not read this text file."); return; }
-  document.getElementById("viewerTitle").textContent = "Edit: " + file.name;
-  document.getElementById("viewerContent").innerHTML = `
-    <div style="padding:12px 14px;">
-      <textarea id="txtEditArea" rows="14" style="width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:8px;font-size:.95rem;font-family:inherit;box-sizing:border-box;"></textarea>
-      <div style="display:flex;gap:8px;margin-top:10px;">
-        <button type="button" class="btn btn-primary" style="flex:1;" onclick="txtEditSave(${index})">Save</button>
-        <button type="button" class="btn btn-outline" style="flex:1;" onclick="openFileViewer(${index})">Cancel</button>
-      </div>
-    </div>`;
-  document.getElementById("txtEditArea").value = text;
-}
-async function txtEditSave(index) {
-  if (!currentRecord || !currentRecord.files[index]) return;
-  const area = document.getElementById("txtEditArea");
-  if (!area) return;
-  const file = currentRecord.files[index];
-  const oldData = file.data, oldType = file.type;
-  file.data = txtEncode(area.value);
-  file.type = "text/plain";
-  const total = currentRecord.files.reduce((sum, f) => sum + storedFileBytes(f), 0);
-  if (total > 60 * 1048576) {
-    file.data = oldData; file.type = oldType;
-    showToast("Record would exceed 60 MB. Not saved.");
-    return;
-  }
-  try {
-    await dbPut(currentRecord);
-    showToast("Text file saved.");
-    openFileViewer(index);
-  } catch (err) {
-    file.data = oldData; file.type = oldType;
-    showToast("Could not save. Please try again.");
-  }
 }
 
 /* ---- Text file "Open in new tab" module (isolated) ---- */
@@ -3142,6 +3078,8 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 /* ===================== ASSETS MODULE (isolated - every function is separate) =====================
    Encrypted with AES-GCM (Web Crypto). Password and Recovery Key are two doors to one hidden master key.
    Stored in localStorage key docHolder_assetsVault. Data is only readable after unlock (kept in memory). */
+/* PASSWORD SWITCH: false = Assets opens directly (no password, no Recovery Key, no auto-lock). Set true to bring the password module back. */
+const ASSETS_PASSWORD = false;
 const AST_KEY='docHolder_assetsVault', AST_TYPES_KEY='docHolder_assetTypes', AST_LOCK_MS=5*60*1000;
 const AST_DEFAULT_TYPES=['Plot','Flat','House','Shares','Locker','Bank FD','Bank RD','Insurance'];
 const AST_BUILTIN=['plot','flat','house','shares','locker','bank fd','bank rd'], AST_BANK=['bank fd','bank rd'], AST_REMOVED_KEY='docHolder_assetTypesRemoved', AST_FIELDS_KEY='docHolder_assetTypeFields';
@@ -3201,7 +3139,22 @@ async function astUnlockWith(master){
 function astShowEntry(){
   if(astMaster){ astShowOpen(); return; }
   if(!window.crypto||!crypto.subtle){ document.getElementById('astLockCard').innerHTML='<h2 class="section-title">Assets</h2><div class="ast-err">Secure storage is not supported in this browser. Please use Chrome.</div>'; astShowLockCard(); return; }
-  astLoadVault(); astRenderLock(astVault?'unlock':'setup','');
+  astLoadVault();
+  if(!ASSETS_PASSWORD && (!astVault || astVault.nopw)){ astAutoOpen(); return; }
+  astRenderLock(astVault?'unlock':'setup','');
+}
+/* password switched off: the app keeps its own key inside the vault (so backup/restore always works) */
+async function astAutoOpen(){
+  try{
+    if(!astVault){
+      const raw=crypto.getRandomValues(new Uint8Array(32));
+      astVault={v:1,nopw:true,key:astB64(raw),data:''};
+      await astUnlockWith(raw); await astPersist();
+    } else { await astUnlockWith(astUnb64(astVault.key)); }
+    astShowOpen();
+  }catch(e){
+    document.getElementById('astLockCard').innerHTML='<h2 class="section-title">Assets</h2><div class="ast-err">Could not open Assets: '+escapeHtml(e.message)+'</div>'; astShowLockCard();
+  }
 }
 function astShowLockCard(){ document.getElementById('astLockCard').style.display=''; document.getElementById('astOpenCard').style.display='none'; }
 function astRenderLock(mode,msg){
@@ -3279,9 +3232,11 @@ function astKeyDone(){
 }
 /* ---- Reset Assets: removes data, password and key from this device (Drive files untouched) ---- */
 function astResetAll(){
-  openConfirmModal('Reset Assets','This permanently deletes ALL Assets data, the Assets password and the Recovery Key from this device. You will set a new password and get a new key next time. Files already in Google Drive are not touched. Continue?',()=>{
+  openConfirmModal('Reset Assets',ASSETS_PASSWORD?'This permanently deletes ALL Assets data, the Assets password and the Recovery Key from this device. You will set a new password and get a new key next time. Files already in Google Drive are not touched. Continue?':'This permanently deletes ALL Assets data from this device. Files already in Google Drive are not touched. Continue?',()=>{
     try{ localStorage.removeItem(AST_KEY); }catch(e){}
-    astLock(); astVault=null; showToast('Assets reset. Open Assets to set a new password.');
+    astLock(); astVault=null;
+    if(ASSETS_PASSWORD) showToast('Assets reset. Open Assets to set a new password.');
+    else { showToast('Assets reset.'); if(document.getElementById('tab-assets').style.display!=='none') astShowEntry(); }
   });
 }
 async function astDoUnlock(){
@@ -3304,15 +3259,16 @@ async function astDoReset(){
 }
 
 /* ---- lock / auto-lock (5 minutes of no use) ---- */
-function astTouch(){ if(!astMaster) return; clearTimeout(astTimer); astTimer=setTimeout(astLock,AST_LOCK_MS); }
+function astTouch(){ if(!astMaster || !ASSETS_PASSWORD) return; clearTimeout(astTimer); astTimer=setTimeout(astLock,AST_LOCK_MS); }
 ['click','keydown','touchstart','scroll'].forEach(ev=>document.addEventListener(ev,astTouch,true));
 function astLock(){
   clearTimeout(astTimer); astMaster=null; astMasterRaw=null; astItems=[]; astSelected.clear();
   ['astViewModal','astPwdModal','astTypeModal'].forEach(id=>{ document.getElementById(id).style.display='none'; }); document.getElementById('astFormCard').style.display='none';
-  if(document.getElementById('tab-assets').style.display!=='none'){ astLoadVault(); astRenderLock('unlock',''); }
+  if(ASSETS_PASSWORD && document.getElementById('tab-assets').style.display!=='none'){ astLoadVault(); astRenderLock('unlock',''); }
 }
 function astShowOpen(){
   document.getElementById('astLockCard').style.display='none'; document.getElementById('astFormCard').style.display='none'; document.getElementById('astOpenCard').style.display='';
+  var lb=document.getElementById('astLockBtn'); if(lb) lb.style.display=ASSETS_PASSWORD?'':'none';
   astTouch(); astRenderList();
 }
 
@@ -3492,16 +3448,16 @@ function astMakePdf(){
 function astRestoreVault(v){
   if(!v||typeof v!=='string') return '';
   if(astVaultRaw()) return ' (Assets already set on this device, kept as is.)';
-  try{ localStorage.setItem(AST_KEY,v); astLoadVault(); return ' Assets restored (use your old Assets password).'; }catch(e){ return ''; }
+  try{ localStorage.setItem(AST_KEY,v); astLoadVault(); return (astVault && astVault.nopw) ? ' Assets restored.' : ' Assets restored (use your old Assets password).'; }catch(e){ return ''; }
 }
 
 /* ---- Help topic for Assets (added to the app's existing Help list) ---- */
 (function astHelpInit(){
   try{
     const bk=HELP_TOPICS.find(t=>t.title==='Backup / Restore');
-    if(bk) bk.text+=' Your Assets are included in the backup and stay locked with your Assets password and Recovery Key, so Google cannot read them either. On a new phone, restore first, then open Assets with your old password.';
+    if(bk) bk.text+= ASSETS_PASSWORD ? ' Your Assets are included in the backup and stay locked with your Assets password and Recovery Key, so Google cannot read them either. On a new phone, restore first, then open Assets with your old password.' : ' Your Assets are included in the backup. The Assets password is switched off, so keep the backup file private.';
     const i=HELP_TOPICS.findIndex(t=>t.title==='Search / View');
-    HELP_TOPICS.splice(i+1,0,{icon:'🏠',title:'Assets',text:'Keep details of what you own: Plot, Flat, House, Shares, Locker, Bank FD, Bank RD, Insurance, or any type you add. Open the Assets tab and set a password the first time. The app saves the Recovery Key file to your Google Drive (it asks you to sign in if needed, or downloads it) - keep a paper copy too. Without the password and the key, Assets cannot be opened. Use + Add Asset, tap an asset to view, edit or delete it. In + Add / Edit beside Asset Type you can rename or delete types (a type used by any asset cannot be deleted) and tick the fields each type should show. Mark an asset Non-active with short details when it is sold or closed. Assets lock by themselves after 5 minutes of no use, or press Lock. The PDF button at the top right saves the ticked assets; if none are ticked it asks to save all. Forgot the password? Tap Forgot password and paste the Recovery Key. To start fresh, use Reset Assets in Backup / Restore: it deletes the Assets data, password and key.'});
+    HELP_TOPICS.splice(i+1,0,{icon:'🏠',title:'Assets',text:'Keep details of what you own: Plot, Flat, House, Shares, Locker, Bank FD, Bank RD, Insurance, or any type you add. '+(ASSETS_PASSWORD?'Open the Assets tab and set a password the first time. The app saves the Recovery Key file to your Google Drive (it asks you to sign in if needed, or downloads it) - keep a paper copy too. Without the password and the key, Assets cannot be opened. ':'Open the Assets tab; no password is needed. ')+'Use + Add Asset, tap an asset to view, edit or delete it. In + Add / Edit beside Asset Type you can rename or delete types (a type used by any asset cannot be deleted) and tick the fields each type should show. Mark an asset Non-active with short details when it is sold or closed. '+(ASSETS_PASSWORD?'Assets lock by themselves after 5 minutes of no use, or press Lock. ':'')+'The PDF button at the top right saves the ticked assets; if none are ticked it asks to save all. '+(ASSETS_PASSWORD?'Forgot the password? Tap Forgot password and paste the Recovery Key. To start fresh, use Reset Assets in Backup / Restore: it deletes the Assets data, password and key.':'To start fresh, use Reset Assets in Backup / Restore: it deletes the Assets data.')});
   }catch(e){}
 })();
 
