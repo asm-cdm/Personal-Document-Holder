@@ -420,7 +420,7 @@
       <div class="btn-row">
         <button class="btn btn-outline" onclick="editCurrentRecord()">Edit Details</button>
         <button class="btn btn-danger" onclick="deleteCurrentRecord()">Delete Record</button>
-        <button class="btn btn-secondary" onclick="closeRecordDetail()">Close</button>
+        <button class="btn btn-secondary" onclick="grpClose()">Close</button>
       </div>
     </div>
   </section>
@@ -1041,7 +1041,6 @@ function grpRenderList(title, recs, showType) {
     <div class="grp-head">
       <h3>📁 ${escapeHtml(title)} (${recs.length})</h3>
       <div style="display:flex; gap:6px;">
-        <button type="button" class="btn btn-outline btn-sm" onclick="grpShowAll()">Show all</button>
         <button type="button" class="btn btn-danger btn-sm" onclick="grpClose()">Close</button>
       </div>
     </div>` +
@@ -1095,16 +1094,7 @@ function grpClearList() {
 function grpClose() {
   closeDropdowns();
   closeRecordDetail();
-  grpClearList();
-  const box = document.getElementById("searchBox");
-  box.value = "";
-  box.focus();
-}
-
-function grpShowAll() {
-  grpListOpen = false;
-  document.getElementById("searchBox").value = "";
-  closeDropdowns();
+  grpResetSearch();
   renderAllRecordsList();
 }
 
