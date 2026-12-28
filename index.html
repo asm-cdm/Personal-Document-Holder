@@ -481,10 +481,13 @@
       <h2 class="section-title" id="cntFormTitle">Add Contact</h2>
       <input type="hidden" id="cntEditId">
       <label>Group</label>
-      <div class="custom-select-wrap cnt-wrap" id="cntGrpWrap" style="margin-bottom:12px;"><div style="position:relative;">
+      <div class="inline-row" style="margin-bottom:12px;">
+      <div class="custom-select-wrap cnt-wrap" id="cntGrpWrap" style="margin-bottom:0;width:100%;"><div style="position:relative;">
         <input type="text" id="cntGroup" class="select-input" placeholder="Type group (Painter, Plumber...)" autocomplete="off" oninput="cntGrpInput()" onclick="cntGrpInput()" onfocus="cntGrpInput()" onkeydown="cntKeyNav(event,'cntGrpDD')">
         <span class="dropdown-arrow" onclick="cntGrpToggle(event)">▼</span></div>
         <div id="cntGrpDD" class="dropdown-menu"></div></div>
+        <button type="button" class="btn btn-outline" style="padding:11px 14px;white-space:nowrap;" onclick="cntGmOpen()">+ Add / Edit</button>
+      </div>
       <label for="cntName">Name</label>
       <input type="text" id="cntName" autocomplete="off" placeholder="Name">
       <label style="margin-top:10px;display:block;">Phone number(s)</label>
@@ -784,6 +787,45 @@
     <h3 id="deleteDocTypeTitle" style="margin:0 0 12px; color:var(--brand-dark);">Delete Document Type</h3>
     <p id="deleteDocTypeMessage" style="font-size:.9rem; color:var(--text); margin:0;"></p>
     <div class="btn-row" id="deleteDocTypeActions"></div>
+  </div>
+</div>
+
+<!-- CONTACT GROUPS MANAGER MODALS -->
+<div id="cntGmModal" class="modal">
+  <div class="modal-content">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="margin:0; color:var(--brand-dark);">Manage Groups</h3>
+      <button type="button" class="btn btn-danger btn-sm" onclick="cntGmClose()">Close</button>
+    </div>
+    <label style="font-size:.85rem; color:var(--muted); font-weight:600; display:block; margin-bottom:6px;">Add New Group</label>
+    <div class="inline-row" style="margin-bottom:12px;">
+      <input type="text" id="cntGmInput" class="select-input" placeholder="Type to filter or add new..." autocomplete="off" oninput="cntGmRender()">
+      <button type="button" class="btn btn-primary" style="padding:10px 14px; white-space:nowrap;" onclick="cntGmAdd()">Add</button>
+    </div>
+    <div class="table-container" style="max-height: 250px; overflow-y: auto;">
+      <table>
+        <thead><tr><th>Group Name</th><th style="text-align:right;">Actions</th></tr></thead>
+        <tbody id="cntGmBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div id="cntGmEditModal" class="modal">
+  <div class="modal-content" style="max-width: 420px;">
+    <h3 style="margin:0 0 12px; color:var(--brand-dark);">Edit Group</h3>
+    <label for="cntGmEditInput" style="font-size:.85rem; color:var(--muted); font-weight:600;">Group Name</label>
+    <input type="text" id="cntGmEditInput" class="select-input" style="margin-top:6px;" autocomplete="off">
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" onclick="cntGmEditConfirm()">Update</button>
+      <button type="button" class="btn btn-outline" onclick="cntGmEditClose()">Cancel</button>
+    </div>
+  </div>
+</div>
+<div id="cntGmDelModal" class="modal">
+  <div class="modal-content" style="max-width: 420px;">
+    <h3 id="cntGmDelTitle" style="margin:0 0 12px; color:var(--brand-dark);">Delete Group</h3>
+    <p id="cntGmDelMsg" style="font-size:.9rem; color:var(--text); margin:0;"></p>
+    <div class="btn-row" id="cntGmDelActions"></div>
   </div>
 </div>
 
@@ -2025,6 +2067,11 @@ function fallbackWhatsAppTextShare(text) {
 const CNT_KEY = 'docHolder_contacts';
 let cntList = [];
 let cntKeys = [];
+const CNT_GRP_KEY = 'docHolder_contactGroups';
+let cntGroupStore = [];
+try { cntGroupStore = JSON.parse(localStorage.getItem(CNT_GRP_KEY)) || []; } catch (e) { cntGroupStore = []; }
+function cntGroupStoreSave() { localStorage.setItem(CNT_GRP_KEY, JSON.stringify(cntGroupStore)); }
+function cntGroupsRaw() { return cntGroupStore; }
 try { cntList = JSON.parse(localStorage.getItem(CNT_KEY)) || []; } catch (e) { cntList = []; }
 function cntStore() { localStorage.setItem(CNT_KEY, JSON.stringify(cntList)); }
 function cntRaw() { return cntList; }
@@ -2033,7 +2080,9 @@ function cntLast10(v) { return cntDigits(v).slice(-10); }
 function cntById(id) { return cntList.find(c => c.id === id); }
 function cntGroups() {
   const seen = {}, out = [];
-  cntList.forEach(c => { const g = (c.group || '').trim(), k = g.toLowerCase(); if (g && !seen[k]) { seen[k] = 1; out.push(g); } });
+  const add = g => { g = (g || '').trim(); const k = g.toLowerCase(); if (g && !seen[k]) { seen[k] = 1; out.push(g); } };
+  cntList.forEach(c => add(c.group));
+  cntGroupStore.forEach(add);
   return out.sort((a, b) => a.localeCompare(b));
 }
 function cntMatch(c, terms) {
@@ -2074,6 +2123,7 @@ function cntGroupMap() {
     if (!m[k]) m[k] = { name: (c.group || '').trim() || 'Other', items: [] };
     m[k].items.push(c);
   });
+  cntGroupStore.forEach(g => { const k = (g || '').trim().toLowerCase(); if (k && !m[k]) m[k] = { name: g.trim(), items: [] }; });
   return m;
 }
 function cntSortedKeys(m) {
@@ -2151,7 +2201,7 @@ function cntRenderFolders() {
     <div class="cnt-folder" onclick="cntShowFolderKey(cntFolderKeys[${i}])">
       <div class="cnt-folder-ic">📁</div>
       <div class="cnt-folder-name">${escapeHtml(m[k].name)}</div>
-      <div class="cnt-folder-count">${m[k].items.length} contact${m[k].items.length > 1 ? 's' : ''}</div>
+      <div class="cnt-folder-count">${m[k].items.length} contact${m[k].items.length === 1 ? '' : 's'}</div>
     </div>`).join('') + '</div>';
 }
 function cntShowFolderKey(k) {
@@ -2387,6 +2437,110 @@ function cntExportExcel() {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   showToast('Excel saved: ' + list.length + ' contact(s)');
 }
+
+/* ===== CONTACT GROUPS MANAGER (isolated) ===== */
+let cntGmShown = [];
+let cntGmEditOld = null;
+function cntGroupsRestore(arr) {
+  if (!Array.isArray(arr)) return '';
+  const have = cntGroups().map(g => g.toLowerCase());
+  let added = false;
+  arr.forEach(g => { g = String(g || '').trim(); if (g && !have.includes(g.toLowerCase())) { cntGroupStore.push(g); have.push(g.toLowerCase()); added = true; } });
+  if (added) cntGroupStoreSave();
+  return '';
+}
+function cntGmCount(g) { return cntList.filter(c => (c.group || '').trim().toLowerCase() === g.toLowerCase()).length; }
+function cntGmOpen() {
+  closeDropdowns();
+  document.getElementById('cntGmInput').value = '';
+  cntGmRender();
+  document.getElementById('cntGmModal').style.display = 'flex';
+}
+function cntGmClose() {
+  document.getElementById('cntGmModal').style.display = 'none';
+  if (document.getElementById('cntBody')) cntRenderFolders();
+}
+function cntGmRender() {
+  const q = document.getElementById('cntGmInput').value.trim().toLowerCase();
+  cntGmShown = cntGroups().filter(g => !q || g.toLowerCase().includes(q));
+  const body = document.getElementById('cntGmBody');
+  if (!cntGmShown.length) { body.innerHTML = '<tr><td colspan="2" style="color:var(--muted);">No groups found</td></tr>'; return; }
+  body.innerHTML = cntGmShown.map((g, i) => `
+    <tr>
+      <td>${escapeHtml(g)} <span style="color:var(--muted);font-size:.8rem;">(${cntGmCount(g)})</span></td>
+      <td style="text-align:right; white-space:nowrap;">
+        <button type="button" class="btn btn-sm btn-outline" onclick="cntGmEditOpen(${i})">Edit</button>
+        <button type="button" class="btn btn-sm btn-danger" onclick="cntGmDelOpen(${i})">Delete</button>
+      </td>
+    </tr>`).join('');
+}
+function cntGmAdd() {
+  const inp = document.getElementById('cntGmInput');
+  const name = inp.value.trim();
+  if (!name) return;
+  if (cntGroups().some(g => g.toLowerCase() === name.toLowerCase())) { showToast('"' + name + '" is already present'); return; }
+  cntGroupStore.push(name);
+  cntGroupStoreSave();
+  inp.value = '';
+  cntGmRender();
+  showToast('Group added: ' + name);
+}
+function cntGmEditOpen(i) {
+  const g = cntGmShown[i];
+  if (g === undefined) return;
+  cntGmEditOld = g;
+  document.getElementById('cntGmEditInput').value = g;
+  document.getElementById('cntGmEditModal').style.display = 'flex';
+}
+function cntGmEditClose() {
+  document.getElementById('cntGmEditModal').style.display = 'none';
+  cntGmEditOld = null;
+}
+function cntGmEditConfirm() {
+  const oldV = cntGmEditOld;
+  const newV = document.getElementById('cntGmEditInput').value.trim();
+  if (!oldV || !newV) return;
+  if (oldV.toLowerCase() === newV.toLowerCase() && oldV === newV) { cntGmEditClose(); return; }
+  if (cntGroups().some(g => g.toLowerCase() === newV.toLowerCase() && g.toLowerCase() !== oldV.toLowerCase())) { showToast('"' + newV + '" is already present'); return; }
+  let n = 0;
+  cntList.forEach(c => { if ((c.group || '').trim().toLowerCase() === oldV.toLowerCase()) { c.group = newV; n++; } });
+  if (n) cntStore();
+  const si = cntGroupStore.findIndex(g => g.toLowerCase() === oldV.toLowerCase());
+  if (si !== -1) cntGroupStore[si] = newV; else if (!n) cntGroupStore.push(newV);
+  cntGroupStoreSave();
+  const fld = document.getElementById('cntGroup');
+  if (fld && fld.value.trim().toLowerCase() === oldV.toLowerCase()) fld.value = newV;
+  cntGmEditClose();
+  cntGmRender();
+  showToast('Updated to "' + newV + '" (' + n + ' contacts updated)');
+}
+function cntGmDelOpen(i) {
+  const g = cntGmShown[i];
+  if (g === undefined) return;
+  const n = cntGmCount(g);
+  const title = document.getElementById('cntGmDelTitle'), msg = document.getElementById('cntGmDelMsg'), act = document.getElementById('cntGmDelActions');
+  if (n > 0) {
+    title.textContent = 'Cannot Delete';
+    msg.textContent = '"' + g + '" has ' + n + ' contact(s). Move or edit those contacts first before deleting this group.';
+    act.innerHTML = '<button type="button" class="btn btn-outline" style="flex:1;" onclick="cntGmDelClose()">OK</button>';
+  } else {
+    title.textContent = 'Delete Group';
+    msg.textContent = 'Delete "' + g + '"? This cannot be undone.';
+    act.innerHTML = '<button type="button" class="btn btn-danger" style="flex:1;" onclick="cntGmDelConfirm(' + i + ')">Confirm</button><button type="button" class="btn btn-outline" style="flex:1;" onclick="cntGmDelClose()">Cancel</button>';
+  }
+  document.getElementById('cntGmDelModal').style.display = 'flex';
+}
+function cntGmDelClose() { document.getElementById('cntGmDelModal').style.display = 'none'; }
+function cntGmDelConfirm(i) {
+  const g = cntGmShown[i];
+  if (g === undefined) return;
+  cntGroupStore = cntGroupStore.filter(x => x.toLowerCase() !== g.toLowerCase());
+  cntGroupStoreSave();
+  cntGmDelClose();
+  cntGmRender();
+  showToast('Deleted group "' + g + '"');
+}
+/* ===== END CONTACT GROUPS MANAGER ===== */
 /* ===================== END CONTACTS MODULE ===================== */
 
 /* ===================== FILE RULES MODULE (isolated) =====================
@@ -2694,7 +2848,7 @@ async function deleteCurrentRecord() {
 
 async function exportBackup() {
   const records = await dbGetAll();
-  const blob = new Blob([JSON.stringify({ records, assetsVault: astVaultRaw(), contacts: cntRaw() }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ records, assetsVault: astVaultRaw(), contacts: cntRaw(), contactGroups: cntGroupsRaw() }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL ? URL.createObjectURL(blob) : "";
   const now = new Date();
@@ -2714,7 +2868,7 @@ function importBackup() {
     const payload = JSON.parse(e.target.result);
     if (payload.records) {
       for (const r of payload.records) await dbAdd(r);
-      const astMsg = astRestoreVault(payload.assetsVault) + cntRestore(payload.contacts);
+      const astMsg = cntGroupsRestore(payload.contactGroups) + astRestoreVault(payload.assetsVault) + cntRestore(payload.contacts);
       await refreshCache();
       renderAllRecordsList();
       openInfoModal("Restore", "Data restored successfully." + astMsg);
@@ -2969,7 +3123,7 @@ async function driveBackupNow(){
     // Never replace the Drive file with empty data (e.g. new phone / cleared memory)
     if(records.length===0 && !astVaultRaw()){ empty=true; }
     else{
-      const content=JSON.stringify({app:DRIVE_APP_NAME,year:year,exportedAt:new Date().toISOString(),records:records,assetsVault:astVaultRaw(),contacts:cntRaw()});
+      const content=JSON.stringify({app:DRIVE_APP_NAME,year:year,exportedAt:new Date().toISOString(),records:records,assetsVault:astVaultRaw(),contacts:cntRaw(),contactGroups:cntGroupsRaw()});
       const folderId=await driveEnsureFolder();
       await driveUploadFile(folderId,name,content);
     }
@@ -3035,7 +3189,7 @@ function driveRestoreFile(fileId,name){
 }
 async function driveApplyRestore(data){
   if(!data || !Array.isArray(data.records)){ driveShowMessage('Restore','Invalid backup file.','⚠️'); return false; }
-  const astMsg=astRestoreVault(data.assetsVault)+cntRestore(data.contacts);
+  const astMsg=cntGroupsRestore(data.contactGroups)+astRestoreVault(data.assetsVault)+cntRestore(data.contacts);
   const key=r=>((r.docType||'')+'||'+(r.itemName||'')).toLowerCase();
   const have=new Set((await dbGetAll()).map(key));
   let added=0, skipped=0;
