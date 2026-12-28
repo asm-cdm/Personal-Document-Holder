@@ -199,6 +199,7 @@
   .cnt-num span{ flex:1; font-size:1.1rem; font-weight:600; word-break:break-all; }
   .cnt-line2{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-bottom:16px; font-size:1.02rem; }
   .cnt-lbl2{ color:var(--muted); font-weight:600; min-width:92px; }
+  .cnt-line2 .cntShareChk{ flex:0 0 20px; width:20px; height:20px; min-height:0; padding:0; margin:0; accent-color:var(--brand); }
   .cnt-val2{ flex:1; min-width:0; word-break:break-word; color:var(--text); }
   .cnt-line2 .cnt-act{ flex:0 0 34px; width:34px; height:34px; font-size:.95rem; }
   #cntName, .cntPhoneIn{ min-height:56px; padding:16px 14px; font-size:1.1rem; }
@@ -2243,17 +2244,18 @@ function cntSelect(id) {
   if (!c) return;
   closeDropdowns();
   document.getElementById('cntSearch').value = '';
-  const row = (label, valueHtml, extra) => `<div class="cnt-line2"><span class="cnt-lbl2">${label} :</span> <span class="cnt-val2">${valueHtml}</span>${extra || ''}</div>`;
+  const row = (label, value, extra) => `<div class="cnt-line2"><input type="checkbox" class="cntShareChk" checked data-text="${escapeHtml(label + ' : ' + value)}"><span class="cnt-lbl2">${label} :</span> <span class="cnt-val2">${label === 'Name' ? '<b>' + escapeHtml(value) + '</b>' : escapeHtml(value)}</span>${extra || ''}</div>`;
   const phs = c.phones || [];
-  const nums = phs.map((ph, i) => row(phs.length > 1 ? 'Number ' + (i + 1) : 'Number', escapeHtml(ph),
+  const nums = phs.map((ph, i) => row(phs.length > 1 ? 'Number ' + (i + 1) : 'Number', ph,
     `<a class="cnt-act cnt-call" href="${cntTelHref(ph)}" title="Call">📞</a><a class="cnt-act cnt-wa" target="_blank" rel="noopener" href="https://wa.me/${cntWaNumber(ph)}" title="WhatsApp">💬</a>`)).join('');
   const d = document.getElementById('cntDetail');
   d.innerHTML =
-    row('Name', '<b>' + escapeHtml(c.name) + '</b>') +
-    (c.group ? row('Group', escapeHtml(c.group)) : '') +
+    row('Name', c.name) +
+    (c.group ? row('Group', c.group) : '') +
     nums +
-    (c.reference ? row('Reference', escapeHtml(c.reference)) : '') + `
-    <div class="btn-row" style="margin-top:20px;">
+    (c.reference ? row('Reference', c.reference) : '') + `
+    <button type="button" class="btn btn-whatsapp" onclick="cntShareContact()">Share Contact</button>
+    <div class="btn-row" style="margin-top:14px;">
       <button type="button" class="btn btn-outline" onclick="cntOpenForm('${c.id}')">Edit</button>
       <button type="button" class="btn btn-danger" onclick="cntDelete('${c.id}')">Delete</button>
       <button type="button" class="btn btn-secondary" onclick="cntShowHome()">Close</button>
@@ -2263,6 +2265,12 @@ function cntSelect(id) {
   document.getElementById('cntFormCard').style.display = 'none';
   d.style.display = '';
   document.getElementById('cntCount').textContent = '';
+}
+/* ---- share one contact on WhatsApp (isolated) ---- */
+function cntShareContact() {
+  const lines = Array.from(document.querySelectorAll('#cntDetail .cntShareChk:checked')).map(i => i.getAttribute('data-text'));
+  if (!lines.length) { showToast('Please select at least one detail to share'); return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
 }
 /* ---- add / edit form ---- */
 function cntAddPhoneRow(val) {
