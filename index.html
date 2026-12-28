@@ -200,6 +200,13 @@
   .cnt-line2{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-bottom:16px; font-size:1.02rem; }
   .cnt-lbl2{ color:var(--muted); font-weight:600; min-width:92px; }
   .cnt-line2 .cntShareChk{ flex:0 0 20px; width:20px; height:20px; min-height:0; padding:0; margin:0; accent-color:var(--brand); }
+  .cnt-grid{ display:flex; flex-direction:column; gap:6px; }
+  .cnt-folder{ flex-direction:row; align-items:center; gap:10px; padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:10px; }
+  .cnt-folder:hover{ background:var(--brand-light); box-shadow:none; }
+  .cnt-folder-ic{ font-size:1.15rem; }
+  .cnt-folder-name{ flex:1; font-size:.95rem; }
+  .cnt-folder-count{ font-size:.8rem; white-space:nowrap; }
+  .cnt-folder::after{ content:"\203A"; color:var(--muted); font-size:1.3rem; line-height:1; }
   .cnt-val2{ flex:1; min-width:0; word-break:break-word; color:var(--text); }
   .cnt-line2 .cnt-act{ flex:0 0 34px; width:34px; height:34px; font-size:.95rem; }
   #cntName, .cntPhoneIn{ min-height:56px; padding:16px 14px; font-size:1.1rem; }
@@ -2267,10 +2274,17 @@ function cntSelect(id) {
   document.getElementById('cntCount').textContent = '';
 }
 /* ---- share one contact on WhatsApp (isolated) ---- */
-function cntShareContact() {
+async function cntShareContact() {
   const lines = Array.from(document.querySelectorAll('#cntDetail .cntShareChk:checked')).map(i => i.getAttribute('data-text'));
   if (!lines.length) { showToast('Please select at least one detail to share'); return; }
-  window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+  const text = lines.join('\n');
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const url = 'https://wa.me/?text=' + encodeURIComponent(text);
+  const w = window.open(url, '_blank');
+  if (!w) window.location.href = url;
 }
 /* ---- add / edit form ---- */
 function cntAddPhoneRow(val) {
