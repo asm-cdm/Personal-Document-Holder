@@ -167,6 +167,42 @@
   .dd-item.dd-active{ background:var(--brand-light); outline:2px solid var(--brand-dark); outline-offset:-2px; }
   .grp-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin:10px 0 6px; }
   .grp-head h3{ font-size:0.95rem; color:var(--brand-dark); margin:0; }
+  .cnt-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .cnt-folder{ background:var(--brand-light); border:1px solid var(--border); border-radius:var(--radius); padding:14px 12px; cursor:pointer; display:flex; flex-direction:column; gap:2px; transition:box-shadow .15s, transform .15s; }
+  .cnt-folder:active{ transform:scale(.98); }
+  .cnt-folder:hover{ box-shadow:0 3px 10px rgba(31,60,94,.15); }
+  .cnt-folder-ic{ font-size:1.6rem; line-height:1.1; }
+  .cnt-folder-name{ font-weight:700; color:var(--brand-dark); font-size:1rem; word-break:break-word; }
+  .cnt-folder-count{ font-size:.8rem; color:var(--muted); }
+  .cnt-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin:2px 0 8px; }
+  .cnt-head h3{ margin:0; font-size:1.05rem; color:var(--brand-dark); }
+  .cnt-row{ display:flex; align-items:center; gap:10px; padding:10px 8px; border-bottom:1px solid #eef1f4; cursor:pointer; border-radius:10px; }
+  .cnt-row:hover, .cnt-row:active{ background:var(--brand-light); }
+  .cnt-avatar{ flex:0 0 42px; width:42px; height:42px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.1rem; }
+  .cnt-avatar-lg{ flex-basis:60px; width:60px; height:60px; font-size:1.6rem; }
+  .cnt-info{ flex:1; min-width:0; }
+  .cnt-name{ font-weight:600; color:var(--text); word-break:break-word; }
+  .cnt-sub{ font-size:.82rem; color:var(--muted); }
+  .cnt-act{ flex:0 0 38px; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:1.05rem; color:#fff; }
+  .cnt-call{ background:var(--brand); }
+  .cnt-wa{ background:var(--accent); }
+  .cnt-chip{ display:inline-block; background:var(--brand-light); color:var(--brand-dark); border-radius:20px; padding:3px 10px; font-size:.8rem; font-weight:600; margin-top:4px; }
+  .cnt-detail-top{ display:flex; align-items:center; gap:14px; margin-bottom:10px; }
+  .cnt-detail-top h3{ margin:0; color:var(--brand-dark); word-break:break-word; }
+  .cnt-phone{ display:flex; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid #eef1f4; }
+  .cnt-phone span{ flex:1; font-size:1.05rem; font-weight:600; word-break:break-all; }
+  .cnt-line{ margin-bottom:18px; }
+  .cnt-lbl{ font-size:.78rem; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px; }
+  .cnt-val{ font-size:1rem; color:var(--text); word-break:break-word; }
+  .cnt-val-big{ font-size:1.25rem; font-weight:700; color:var(--brand-dark); }
+  .cnt-num{ display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .cnt-num span{ flex:1; font-size:1.1rem; font-weight:600; word-break:break-all; }
+  .cnt-line2{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-bottom:16px; font-size:1.02rem; }
+  .cnt-lbl2{ color:var(--muted); font-weight:600; min-width:92px; }
+  .cnt-val2{ flex:1; min-width:0; word-break:break-word; color:var(--text); }
+  .cnt-line2 .cnt-act{ flex:0 0 34px; width:34px; height:34px; font-size:.95rem; }
+  #cntName, .cntPhoneIn{ min-height:56px; padding:16px 14px; font-size:1.1rem; }
+  #cntPhones .btn{ min-height:56px; min-width:48px; }
   .dd-item .dd-info { flex:1; overflow:hidden; }
   .dd-item .dd-name{ font-weight:600; color:var(--brand-dark); font-size: 0.95rem; display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
   .dd-item .dd-num{ font-size:.8rem; color:var(--muted); }
@@ -438,6 +474,7 @@
         <button type="button" class="btn btn-outline" style="padding:12px 10px;white-space:nowrap;" onclick="cntExportExcel()">⬇ Excel</button>
       </div>
       <div class="hint" id="cntCount"></div>
+      <div id="cntBody" style="margin-top:12px;"></div>
     </div>
     <div class="card" id="cntDetail" style="display:none;"></div>
     <div class="card" id="cntFormCard" style="display:none;">
@@ -2027,36 +2064,122 @@ function cntKeyNav(e, ddId) {
   items[idx].scrollIntoView({ block: 'nearest' });
 }
 /* ---- search ---- */
+let cntDDKeys = [];
+let cntFolderKeys = [];
+function cntGKey(c) { return (c.group || '').trim().toLowerCase(); }
+function cntGroupMap() {
+  const m = {};
+  cntList.forEach(c => {
+    const k = cntGKey(c);
+    if (!m[k]) m[k] = { name: (c.group || '').trim() || 'Other', items: [] };
+    m[k].items.push(c);
+  });
+  return m;
+}
+function cntSortedKeys(m) {
+  return Object.keys(m).sort((a, b) => a === '' ? 1 : b === '' ? -1 : m[a].name.localeCompare(m[b].name));
+}
+function cntInitial(n) { const t = (n || '').trim(); return t ? t[0].toUpperCase() : '?'; }
+function cntTelHref(ph) { const d = cntDigits(ph); return d ? 'tel:' + ((ph || '').trim()[0] === '+' ? '+' : '') + d : ''; }
+function cntPhoneSub(c) {
+  const p = c.phones || [];
+  return escapeHtml(p[0] || '') + (p.length > 1 ? ' (+' + (p.length - 1) + ')' : '');
+}
+function cntRowHtml(c, showGroup) {
+  const ph = (c.phones || [])[0] || '';
+  return `
+    <div class="cnt-row" onclick="cntSelect('${c.id}')">
+      <div class="cnt-avatar">${escapeHtml(cntInitial(c.name))}</div>
+      <div class="cnt-info"><div class="cnt-name">${escapeHtml(c.name)}</div><div class="cnt-sub">${cntPhoneSub(c)}${showGroup && c.group ? ' · ' + escapeHtml(c.group) : ''}</div></div>
+      <a class="cnt-act cnt-call" href="${cntTelHref(ph)}" onclick="event.stopPropagation()" title="Call">📞</a>
+      <a class="cnt-act cnt-wa" href="https://wa.me/${cntWaNumber(ph)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp">💬</a>
+    </div>`;
+}
+function cntFolderRowDD(i, name, count) {
+  return `
+    <div class="dd-item" onclick="cntPickFolder(${i})">
+      <div class="dd-info">
+        <span class="dd-name">📁 ${escapeHtml(name)} (${count})</span>
+        <span class="dd-num">${count} contact(s)</span>
+      </div>
+    </div>`;
+}
 function cntSearchInput() {
   const dd = document.getElementById('cntSearchDD');
   const terms = document.getElementById('cntSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const res = cntList.filter(c => cntMatch(c, terms)).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  const shown = res.slice(0, 60);
-  let html = shown.map(c => `
+  const m = cntGroupMap();
+  let html = '', found = 0;
+  if (!terms.length) {
+    cntDDKeys = cntSortedKeys(m);
+    html = cntDDKeys.map((k, i) => cntFolderRowDD(i, m[k].name, m[k].items.length)).join('');
+    found = cntList.length;
+  } else {
+    cntDDKeys = Object.keys(m).filter(k => terms.every(t => m[k].name.toLowerCase().includes(t)));
+    const covered = new Set(cntDDKeys);
+    html = cntDDKeys.map((k, i) => cntFolderRowDD(i, m[k].name, m[k].items.length)).join('');
+    const res = cntList.filter(c => !covered.has(cntGKey(c)) && cntMatch(c, terms)).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    const shown = res.slice(0, 60);
+    html += shown.map(c => `
     <div class="dd-item" onclick="cntSelect('${c.id}')">
       <div class="dd-info">
         <span class="dd-name">${escapeHtml(c.name)}</span>
-        <span class="dd-num">${escapeHtml((c.phones || [])[0] || '')}${(c.phones || []).length > 1 ? ' (+' + (c.phones.length - 1) + ')' : ''}${c.group ? ' · ' + escapeHtml(c.group) : ''}</span>
+        <span class="dd-num">${cntPhoneSub(c)}${c.group ? ' · ' + escapeHtml(c.group) : ''}</span>
       </div>
     </div>`).join('');
-  if (res.length > shown.length) html += `<div class="dd-item" style="cursor:default;"><span class="dd-num">Showing ${shown.length} of ${res.length}. Type more to narrow.</span></div>`;
-  if (!res.length) html = `<div class="dd-item" style="cursor:default;"><span class="dd-num">${cntList.length ? 'No contact found' : 'No contacts yet. Tap + Add.'}</span></div>`;
+    if (res.length > shown.length) html += `<div class="dd-item" style="cursor:default;"><span class="dd-num">Showing ${shown.length} of ${res.length}. Type more to narrow.</span></div>`;
+    found = res.length + cntDDKeys.reduce((n, k) => n + m[k].items.length, 0);
+  }
+  if (!html) html = `<div class="dd-item" style="cursor:default;"><span class="dd-num">${cntList.length ? 'No contact found' : 'No contacts yet. Tap + Add.'}</span></div>`;
   dd.innerHTML = html;
   dd.style.display = 'block';
-  document.getElementById('cntCount').textContent = terms.length ? res.length + ' found' : cntList.length + ' contact(s)';
+  document.getElementById('cntCount').textContent = terms.length ? found + ' found' : cntList.length + ' contact(s)';
 }
+function cntPickFolder(i) { cntShowFolderKey(cntDDKeys[i]); }
 function cntSearchToggle(e) {
   e.stopPropagation();
   const dd = document.getElementById('cntSearchDD');
   if (dd.style.display === 'block') closeDropdowns(); else { document.getElementById('cntSearch').focus(); cntSearchInput(); }
 }
 /* ---- screens ---- */
+function cntRenderFolders() {
+  const body = document.getElementById('cntBody');
+  body.style.display = '';
+  if (!cntList.length) { body.innerHTML = '<div class="empty-state">No contacts yet. Tap + Add.</div>'; return; }
+  const m = cntGroupMap();
+  cntFolderKeys = cntSortedKeys(m);
+  body.innerHTML = '<div class="cnt-grid">' + cntFolderKeys.map((k, i) => `
+    <div class="cnt-folder" onclick="cntShowFolderKey(cntFolderKeys[${i}])">
+      <div class="cnt-folder-ic">📁</div>
+      <div class="cnt-folder-name">${escapeHtml(m[k].name)}</div>
+      <div class="cnt-folder-count">${m[k].items.length} contact${m[k].items.length > 1 ? 's' : ''}</div>
+    </div>`).join('') + '</div>';
+}
+function cntShowFolderKey(k) {
+  if (k === undefined) return;
+  const m = cntGroupMap();
+  if (!m[k]) return;
+  closeDropdowns();
+  document.getElementById('cntSearch').value = '';
+  document.getElementById('cntDetail').style.display = 'none';
+  document.getElementById('cntFormCard').style.display = 'none';
+  document.getElementById('cntHome').style.display = '';
+  const items = m[k].items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const body = document.getElementById('cntBody');
+  body.style.display = '';
+  body.innerHTML = `
+    <div class="cnt-head">
+      <h3>📁 ${escapeHtml(m[k].name)} (${items.length})</h3>
+      <button type="button" class="btn btn-danger btn-sm" onclick="cntShowHome()">Close</button>
+    </div>` + items.map(c => cntRowHtml(c, false)).join('');
+  document.getElementById('cntCount').textContent = '';
+}
 function cntShowHome() {
   document.getElementById('cntHome').style.display = '';
   document.getElementById('cntDetail').style.display = 'none';
   document.getElementById('cntFormCard').style.display = 'none';
   document.getElementById('cntSearch').value = '';
   document.getElementById('cntCount').textContent = cntList.length + ' contact(s)';
+  cntRenderFolders();
   closeDropdowns();
 }
 function cntWaNumber(v) {
@@ -2070,24 +2193,23 @@ function cntSelect(id) {
   if (!c) return;
   closeDropdowns();
   document.getElementById('cntSearch').value = '';
-  const phones = (c.phones || []).map(ph => `
-    <div style="display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #f0f0f0;">
-      <span style="flex:1;font-size:1rem;word-break:break-all;">${escapeHtml(ph)}</span>
-      <a class="btn btn-sm btn-primary" style="text-decoration:none;" href="tel:${cntDigits(ph) ? (ph.trim()[0] === '+' ? '+' : '') + cntDigits(ph) : ''}">📞 Call</a>
-      <a class="btn btn-sm" style="text-decoration:none;background:var(--accent);color:#fff;" target="_blank" rel="noopener" href="https://wa.me/${cntWaNumber(ph)}">WhatsApp</a>
-    </div>`).join('');
+  const row = (label, valueHtml, extra) => `<div class="cnt-line2"><span class="cnt-lbl2">${label} :</span> <span class="cnt-val2">${valueHtml}</span>${extra || ''}</div>`;
+  const phs = c.phones || [];
+  const nums = phs.map((ph, i) => row(phs.length > 1 ? 'Number ' + (i + 1) : 'Number', escapeHtml(ph),
+    `<a class="cnt-act cnt-call" href="${cntTelHref(ph)}" title="Call">📞</a><a class="cnt-act cnt-wa" target="_blank" rel="noopener" href="https://wa.me/${cntWaNumber(ph)}" title="WhatsApp">💬</a>`)).join('');
   const d = document.getElementById('cntDetail');
-  d.innerHTML = `
-    <h3 style="margin:0 0 4px;color:var(--brand-dark);word-break:break-word;">${escapeHtml(c.name)}</h3>
-    ${c.group ? `<div class="hint" style="margin:0 0 8px;">Group: ${escapeHtml(c.group)}</div>` : ''}
-    ${phones}
-    ${c.reference ? `<div style="margin-top:10px;font-size:.9rem;"><span style="color:var(--muted);font-weight:600;font-size:.8rem;">Reference</span><br>${escapeHtml(c.reference)}</div>` : ''}
-    <div class="btn-row" style="margin-top:14px;">
+  d.innerHTML =
+    row('Name', '<b>' + escapeHtml(c.name) + '</b>') +
+    (c.group ? row('Group', escapeHtml(c.group)) : '') +
+    nums +
+    (c.reference ? row('Reference', escapeHtml(c.reference)) : '') + `
+    <div class="btn-row" style="margin-top:20px;">
       <button type="button" class="btn btn-outline" onclick="cntOpenForm('${c.id}')">Edit</button>
       <button type="button" class="btn btn-danger" onclick="cntDelete('${c.id}')">Delete</button>
       <button type="button" class="btn btn-secondary" onclick="cntShowHome()">Close</button>
     </div>`;
   document.getElementById('cntHome').style.display = '';
+  document.getElementById('cntBody').style.display = 'none';
   document.getElementById('cntFormCard').style.display = 'none';
   d.style.display = '';
   document.getElementById('cntCount').textContent = '';
