@@ -2251,7 +2251,7 @@ function cntSelect(id) {
   if (!c) return;
   closeDropdowns();
   document.getElementById('cntSearch').value = '';
-  const row = (label, value, extra) => `<div class="cnt-line2"><input type="checkbox" class="cntShareChk" checked data-text="${escapeHtml(label + ' : ' + value)}"><span class="cnt-lbl2">${label} :</span> <span class="cnt-val2">${label === 'Name' ? '<b>' + escapeHtml(value) + '</b>' : escapeHtml(value)}</span>${extra || ''}</div>`;
+  const row = (label, value, extra) => `<div class="cnt-line2"><input type="checkbox" class="cntShareChk"${label === 'Group' || label === 'Reference' ? '' : ' checked'} data-text="${escapeHtml(label + ' : ' + value)}"><span class="cnt-lbl2">${label} :</span> <span class="cnt-val2">${label === 'Name' ? '<b>' + escapeHtml(value) + '</b>' : escapeHtml(value)}</span>${extra || ''}</div>`;
   const phs = c.phones || [];
   const nums = phs.map((ph, i) => row(phs.length > 1 ? 'Number ' + (i + 1) : 'Number', ph,
     `<a class="cnt-act cnt-call" href="${cntTelHref(ph)}" title="Call">📞</a><a class="cnt-act cnt-wa" target="_blank" rel="noopener" href="https://wa.me/${cntWaNumber(ph)}" title="WhatsApp">💬</a>`)).join('');
